@@ -68,7 +68,25 @@ def _load_corpus(path_string: str) -> Dict[str, Any]:
     if corpus.get("approval_status") != "APPROVED":
         raise ValueError("Fact lookup corpus is not marked APPROVED.")
 
-    approved_documents = set(corpus.get("approved_documents") or [])
+    # Read the separately maintained allowlist as the approval authority.
+    # The JSON copy must agree with it; a mismatch fails closed.
+    manifest_path = path.with_name("approved_documents.txt")
+    if not manifest_path.is_file():
+        raise FileNotFoundError(
+            f"Approved-document allowlist was not found: {manifest_path}"
+        )
+    manifest_documents = {
+        line.strip()
+        for line in manifest_path.read_text(encoding="utf-8").splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    }
+    corpus_documents = set(corpus.get("approved_documents") or [])
+    if not manifest_documents or manifest_documents != corpus_documents:
+        raise ValueError(
+            "Approved-document manifest does not match the corpus allowlist."
+        )
+
+    approved_documents = manifest_documents
     safe_records = []
     for record in corpus.get("records") or []:
         if (
@@ -120,6 +138,11 @@ class ApprovedFactLookup:
 
         matches = []
         for record in self._corpus["records"]:
+            # Defence in depth: enforce the approved allowlist again at query
+            # time, so only an approved sample record can become a fact.
+            if record.get("source_document") not in self._corpus["approved_documents"]:
+                continue
+
             searchable_text = " ".join(
                 f"{field.replace('_', ' ')} {record.get(field) or ''}"
                 for field in _SEARCH_FIELDS
