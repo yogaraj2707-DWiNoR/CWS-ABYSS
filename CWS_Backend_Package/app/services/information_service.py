@@ -1,18 +1,16 @@
-
 """
 Information Service
 
 Handles document discovery, information retrieval,
-and evidence-based question answering.
+and approved-document evidence-based question answering.
 """
 
-import re
 from typing import Dict, Any, Optional
 
 from sqlalchemy.orm import Session
 
 from app.repositories.document_repository import DocumentRepository
-from app.ai.document_qa import DocumentQAService
+from app.search.approved_fact_lookup import ApprovedFactLookup
 
 
 class InformationService:
@@ -31,7 +29,6 @@ class InformationService:
         skip: int = 0,
         limit: int = 20
     ):
-
         documents = self.repository.get_all(
             skip=skip,
             limit=limit
@@ -53,7 +50,6 @@ class InformationService:
         category: Optional[str] = None,
         verification_status: Optional[str] = None,
     ):
-
         query = (query or "").strip()
 
         if not query:
@@ -94,7 +90,6 @@ class InformationService:
         document_id: int,
         user=None
     ):
-
         document = self.repository.get_by_id(
             int(document_id)
         )
@@ -113,7 +108,6 @@ class InformationService:
         document_id: int,
         user=None
     ):
-
         document = self.get_document_by_id(
             document_id,
             user
@@ -134,7 +128,7 @@ class InformationService:
         }
 
     # --------------------------------------------------
-    # QUESTION ANSWERING
+    # QUESTION ANSWERING — APPROVED FACT LOOKUP
     # --------------------------------------------------
 
     def answer_question(
@@ -142,143 +136,19 @@ class InformationService:
         user=None,
         question: str = ""
     ):
-        """
-        Find relevant indexed documents and generate
-        an answer supported by matching source evidence.
-        """
+        """Answer only from the user-approved CWS record corpus.
 
+        This intentionally does not use the general document repository or
+        the language-model Q&A service. The approved corpus manifest is the
+        allowlist, and the lookup returns the exact required fallback when
+        no approved record supports the query.
+        """
         question = (question or "").strip()
 
         if not question:
             raise ValueError("Question cannot be empty.")
 
-        def unknown_response():
-            return {
-                "answer": "I do not know",
-                "facts": [],
-                "sources": [],
-                "verification_status": "NO_EVIDENCE",
-            }
-
-        # Words that generally do not help document retrieval.
-        stop_words = {
-            "what", "when", "where", "which", "who",
-            "whom", "why", "how", "does", "did",
-            "are", "is", "was", "were", "the",
-            "a", "an", "and", "or", "of",
-            "in", "on", "at", "to", "for",
-            "from", "with", "about", "can",
-            "could", "would", "should", "tell",
-            "me", "please", "do", "this", "that",
-            "these", "those", "it", "its"
-        }
-
-        # Extract useful words from the question.
-        words = re.findall(
-            r"[a-zA-Z0-9]+",
-            question.lower()
-        )
-
-        keywords = []
-
-        for word in words:
-            if len(word) >= 3 and word not in stop_words:
-                if word not in keywords:
-                    keywords.append(word)
-
-        if not keywords:
-            return unknown_response()
-
-        # Search documents using individual keywords.
-        found_documents = {}
-
-        for keyword in keywords[:10]:
-
-            matches = self.repository.search_extracted_text(
-                keyword,
-                limit=50
-            )
-
-            for document in matches:
-
-                if not document.is_active:
-                    continue
-
-                found_documents[document.id] = document
-
-        # Rank documents according to matching keywords.
-        ranked_documents = []
-
-        for document in found_documents.values():
-
-            content = (
-                document.extracted_text or ""
-            ).lower()
-
-            score = sum(
-                1
-                for keyword in keywords
-                if keyword in content
-            )
-
-            if score > 0:
-                ranked_documents.append(
-                    (score, document)
-                )
-
-        ranked_documents.sort(
-            key=lambda item: item[0],
-            reverse=True
-        )
-
-        # Use the ten most relevant documents.
-        selected_documents = [
-            document
-            for score, document in ranked_documents[:10]
-        ]
-
-        if not selected_documents:
-            return unknown_response()
-
-        # Prepare source content and original document details.
-        source_documents = []
-
-        for document in selected_documents:
-
-            source_documents.append({
-                "document_id": document.id,
-
-                "document_name": (
-                    document.title
-                    or document.filename
-                    or "Untitled document"
-                ),
-
-                "document_date": (
-                    document.drive_modified_at
-                    or document.created_at
-                ),
-
-                "source_link": document.google_drive_url,
-
-                "is_verified": bool(document.is_verified),
-
-                "verification_status": (
-                    document.verification_status or "pending"
-                ),
-
-                "content": (
-                    document.extracted_text or ""
-                ),
-            })
-
-        # Generate an evidence-backed answer.
-        qa_service = DocumentQAService()
-
-        return qa_service.answer_question(
-            question=question,
-            documents=source_documents
-        )
+        return ApprovedFactLookup().answer_question(question)
 
     # --------------------------------------------------
     # EXISTING DOCUMENT OPERATIONS
@@ -288,7 +158,6 @@ class InformationService:
         self,
         document_data: Dict[str, Any]
     ):
-
         document_data = dict(document_data)
 
         document_data.setdefault(
@@ -304,7 +173,6 @@ class InformationService:
         return self.repository.create(document_data)
 
     def get_document(self, document_id: int):
-
         document = self.repository.get_by_id(
             document_id
         )
@@ -318,7 +186,6 @@ class InformationService:
         self,
         drive_file_id: str
     ):
-
         return self.repository.get_by_drive_id(
             drive_file_id
         )
@@ -328,7 +195,6 @@ class InformationService:
         page: int = 1,
         page_size: int = 20
     ):
-
         skip = (page - 1) * page_size
 
         return self.repository.get_all(
@@ -340,7 +206,6 @@ class InformationService:
         self,
         filters: Dict[str, Any]
     ):
-
         query = filters.get("query")
 
         if query:
@@ -358,7 +223,6 @@ class InformationService:
         return self.get_all_documents()
 
     def get_verified_documents(self):
-
         return self.repository.get_verified_documents()
 
     def update_document(
@@ -366,7 +230,6 @@ class InformationService:
         document_id: int,
         update_data: Dict[str, Any]
     ):
-
         document = self.repository.update(
             document_id,
             update_data
@@ -378,7 +241,6 @@ class InformationService:
         return document
 
     def delete_document(self, document_id: int):
-
         deleted = self.repository.delete(
             document_id
         )
@@ -394,9 +256,7 @@ class InformationService:
         self,
         limit: int = 10
     ):
-
         return self.repository.get_recent(limit)
 
     def get_document_count(self):
-
         return self.repository.count()
