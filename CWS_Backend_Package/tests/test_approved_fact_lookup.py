@@ -38,7 +38,7 @@ def approved_corpus(tmp_path):
     path = tmp_path / "approved_records.json"
     path.write_text(json.dumps(corpus), encoding="utf-8")
     (tmp_path / "approved_documents.txt").write_text(
-        "CWS_Records_1_to_50.docx\\n", encoding="utf-8"
+        "CWS_Records_1_to_50.docx\n", encoding="utf-8"
     )
     return path
 
@@ -131,7 +131,7 @@ def test_location_lookup_reports_total_when_results_are_limited():
 
 def test_manifest_mismatch_fails_closed(approved_corpus):
     manifest = approved_corpus.with_name("approved_documents.txt")
-    manifest.write_text("different_document.docx\\n", encoding="utf-8")
+    manifest.write_text("different_document.docx\n", encoding="utf-8")
 
     with pytest.raises(ValueError, match="manifest does not match"):
         ApprovedFactLookup(approved_corpus)
