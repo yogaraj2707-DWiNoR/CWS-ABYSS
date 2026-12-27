@@ -37,6 +37,9 @@ def approved_corpus(tmp_path):
     }
     path = tmp_path / "approved_records.json"
     path.write_text(json.dumps(corpus), encoding="utf-8")
+    (tmp_path / "approved_documents.txt").write_text(
+        "CWS_Records_1_to_50.docx\\n", encoding="utf-8"
+    )
     return path
 
 
@@ -52,6 +55,7 @@ def test_supported_record_returns_fact_evidence_and_source(approved_corpus):
     assert fact["source"]["document_name"] == "CWS_Records_1_to_50.docx"
     assert fact["source"]["gbif_id"] == "3034438331"
     assert fact["source"]["approval_status"] == "APPROVED"
+    assert fact["source"]["document_name"] in ApprovedFactLookup(approved_corpus)._corpus["approved_documents"]
 
 
 def test_common_name_search_returns_the_source_heading(approved_corpus):
@@ -123,3 +127,27 @@ def test_location_lookup_reports_total_when_results_are_limited():
     assert result["total_matches"] == 697
     assert result["has_more"] is True
     assert "Showing 5 of 697" in result["answer"]
+
+
+def test_manifest_mismatch_fails_closed(approved_corpus):
+    manifest = approved_corpus.with_name("approved_documents.txt")
+    manifest.write_text("different_document.docx\\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="manifest does not match"):
+        ApprovedFactLookup(approved_corpus)
+
+
+def test_answer_contains_only_allowlisted_sources(approved_corpus):
+    lookup = ApprovedFactLookup(approved_corpus)
+    result = lookup.answer_question("Common Woodshrike")
+
+    approved = lookup._corpus["approved_documents"]
+    assert result["facts"]
+    assert all(
+        fact["source"]["document_name"] in approved
+        for fact in result["facts"]
+    )
+    assert all(
+        source["document_name"] in approved
+        for source in result["sources"]
+    )
