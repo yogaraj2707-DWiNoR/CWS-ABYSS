@@ -22,6 +22,8 @@ def approved_corpus(tmp_path):
                 "observation_date": "2026-01-14",
                 "gbif_id": "3034438331",
                 "source_document": "CWS_Records_1_to_50.docx",
+                "document_date": "2026-01-20",
+                "original_link": "https://drive.google.com/file/d/test-cws-records-1/view",
                 "source_link": "https://www.gbif.org/occurrence/3034438331",
             },
             {
@@ -31,6 +33,8 @@ def approved_corpus(tmp_path):
                 "observation_date": "2025-12-01",
                 "gbif_id": "9999999999",
                 "source_document": "unapproved_notes.docx",
+                "document_date": "2025-12-02",
+                "original_link": "https://drive.google.com/file/d/test-unapproved/view",
                 "source_link": "https://www.gbif.org/occurrence/9999999999",
             },
         ],
@@ -50,6 +54,9 @@ def test_supported_record_returns_fact_evidence_and_source(approved_corpus):
     assert "Tephrodornis pondicerianus" in fact["fact"]
     assert "Sinhagad Valley, Pune, Maharashtra" in fact["evidence"]
     assert fact["source"]["document_name"] == "CWS_Records_1_to_50.docx"
+    assert fact["source"]["document_date"] == "2026-01-20"
+    assert fact["source"]["original_link"] == "https://drive.google.com/file/d/test-cws-records-1/view"
+    assert fact["source"]["source_link"] == fact["source"]["original_link"]
     assert fact["source"]["gbif_id"] == "3034438331"
     assert fact["source"]["approval_status"] == "APPROVED"
 
@@ -83,7 +90,21 @@ def test_unapproved_document_is_never_searched(approved_corpus):
 def test_unrelated_query_uses_exact_required_fallback(approved_corpus):
     result = ApprovedFactLookup(approved_corpus).answer_question("What is the population of Mars?")
 
-    assert result["answer"] == "No supported fact found in the approved documents."
+    assert result["answer"] == "I do not know"
+    assert result["facts"] == []
+    assert result["sources"] == []
+    assert result["verification_status"] == "NO_EVIDENCE"
+
+
+@pytest.mark.parametrize("missing_field", ["document_date", "original_link"])
+def test_missing_document_metadata_returns_exact_unknown(approved_corpus, missing_field):
+    corpus = json.loads(approved_corpus.read_text(encoding="utf-8"))
+    corpus["records"][0].pop(missing_field)
+    approved_corpus.write_text(json.dumps(corpus), encoding="utf-8")
+
+    result = ApprovedFactLookup(approved_corpus).answer_question("CWS0001")
+
+    assert result["answer"] == "I do not know"
     assert result["facts"] == []
     assert result["sources"] == []
     assert result["verification_status"] == "NO_EVIDENCE"
@@ -108,12 +129,16 @@ def test_bundled_corpus_has_all_approved_records_and_sources():
     lookup = ApprovedFactLookup()
 
     assert len(lookup._corpus["approved_documents"]) == 29
-    assert len(lookup._corpus["records"]) == 5000
+    # The current 5,000-record corpus has no document_date or original_link
+    # fields. It must therefore fail closed instead of treating the GBIF link
+    # or observation date as source-document evidence.
+    assert lookup._corpus["records"] == []
 
     result = lookup.answer_question("Common Woodshrike")
-    assert result["facts"][0]["source"]["document_name"] == "CWS_Records_1_to_50.docx"
-    assert result["facts"][0]["source"]["record_id"] == "CWS0001"
-    assert result["facts"][0]["source"]["gbif_id"] == "3034438331"
+    assert result["answer"] == "I do not know"
+    assert result["facts"] == []
+    assert result["sources"] == []
+    assert result["verification_status"] == "NO_EVIDENCE"
 
 
 def test_location_lookup_reports_total_when_results_are_limited():
