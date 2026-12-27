@@ -1,0 +1,69 @@
+# -------------------------------
+# Core Backend
+# -------------------------------
+fastapi
+uvicorn[standard]
+python-multipart
+python-dotenv
+pydantic>=2.0
+pydantic-settings
+email-validator
+
+# -------------------------------
+# Database
+# -------------------------------
+sqlalchemy>=2.0
+psycopg2[binary]
+alembic
+
+# -------------------------------
+# Authentication & Security
+# -------------------------------
+python-jose[cryptography]
+passlib[bcrypt]
+bcrypt
+google-auth
+
+# -------------------------------
+# Google Drive Integration
+# -------------------------------
+google-api-python-client
+google-auth-httplib2
+google-auth-oauthlib
+
+# -------------------------------
+# Image Processing
+# -------------------------------
+Pillow
+
+# -------------------------------
+# Video Processing
+# -------------------------------
+# FFmpeg must also be installed separately.
+
+# -------------------------------
+# Document Processing
+# -------------------------------
+pypdf
+python-docx
+python-pptx
+openpyxl
+
+# -------------------------------
+# AI & Semantic Search
+# -------------------------------
+numpy
+sentence-transformers
+
+# -------------------------------
+# Utilities
+# -------------------------------
+requests
+httpx
+python-dateutil
+
+# -------------------------------
+# Testing
+# -------------------------------
+pytest
+pytest-asyncio

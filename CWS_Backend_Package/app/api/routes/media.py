@@ -1,0 +1,118 @@
+
+"""
+CWS Media & Information Hub
+File: media.py
+
+Wildlife media API routes.
+"""
+
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+
+from app.api.dependencies import (
+    get_db,
+    get_current_active_user
+)
+
+from app.services.media_service import MediaService
+from app.services.metadata_service import MetadataService
+
+
+router = APIRouter(
+    prefix="/media",
+    tags=["Media"]
+)
+
+
+# --------------------------------------------------
+# GET ALL MEDIA
+# --------------------------------------------------
+
+@router.get("/")
+def get_all_media(
+    skip: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    current_user=Depends(get_current_active_user),
+    db: Session = Depends(get_db)
+):
+    service = MediaService(db)
+
+    return service.get_all_media(
+        skip=skip,
+        limit=limit
+    )
+
+
+# --------------------------------------------------
+# SEARCH MEDIA
+# --------------------------------------------------
+
+@router.get("/search")
+def search_media(
+    query: Optional[str] = None,
+    species: Optional[str] = None,
+    location: Optional[str] = None,
+    programme: Optional[str] = None,
+    media_type: Optional[str] = None,
+    photographer: Optional[str] = None,
+    current_user=Depends(get_current_active_user),
+    db: Session = Depends(get_db)
+):
+    service = MediaService(db)
+
+    filters = {
+        "query": query,
+        "species": species,
+        "location": location,
+        "media_type": media_type,
+        "photographer": photographer
+    }
+
+    return service.search_media(filters)
+
+
+# --------------------------------------------------
+# GET MEDIA DETAILS
+# --------------------------------------------------
+
+@router.get("/{media_id}")
+def get_media_details(
+    media_id: int,
+    current_user=Depends(get_current_active_user),
+    db: Session = Depends(get_db)
+):
+    service = MediaService(db)
+
+    try:
+        return service.get_media(media_id=media_id)
+
+    except ValueError:
+        raise HTTPException(
+            status_code=404,
+            detail="Media not found."
+        )
+
+
+# --------------------------------------------------
+# GET MEDIA METADATA
+# --------------------------------------------------
+
+@router.get("/{media_id}/metadata")
+def get_media_metadata(
+    media_id: int,
+    current_user=Depends(get_current_active_user),
+    db: Session = Depends(get_db)
+):
+    service = MetadataService(db)
+
+    metadata = service.get_media_metadata(media_id)
+
+    if not metadata:
+        raise HTTPException(
+            status_code=404,
+            detail="Media metadata not found."
+        )
+
+    return metadata
