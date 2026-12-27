@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
+from urllib.parse import urlparse
 
 
 UNKNOWN_ANSWER = "I do not know"
@@ -71,6 +72,18 @@ def _has_required_source_metadata(record: Dict[str, Any]) -> bool:
     return parsed_link.scheme in {"http", "https"} and bool(parsed_link.netloc)
 
 
+def _has_required_source_metadata(record: Dict[str, Any]) -> bool:
+    """Require a real document date and original source-document URL."""
+    document_date = record.get("document_date")
+    original_link = record.get("original_link")
+    if not isinstance(document_date, str) or not document_date.strip():
+        return False
+    if not isinstance(original_link, str) or not original_link.strip():
+        return False
+    parsed_link = urlparse(original_link.strip())
+    return parsed_link.scheme in {"http", "https"} and bool(parsed_link.netloc)
+
+
 @lru_cache(maxsize=4)
 def _load_corpus(path_string: str) -> Dict[str, Any]:
     path = Path(path_string)
@@ -96,6 +109,7 @@ def _load_corpus(path_string: str) -> Dict[str, Any]:
             and record.get("location")
             and record.get("observation_date")
             and record.get("gbif_id")
+            and _has_required_source_metadata(record)
             and _has_required_source_metadata(record)
         ):
             safe_records.append(record)
