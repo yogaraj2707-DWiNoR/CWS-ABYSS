@@ -114,16 +114,26 @@ class SearchService:
         suggestions = set()
         media_records = self.media_repository.get_all(skip=0, limit=1000)
         document_records = self.document_repository.get_all(skip=0, limit=1000)
-        for media in media_records:
-            if not media.is_active:
-                continue
-            for value in (media.title, media.filename, media.species):
+
+        # Suggestions can reveal protected filenames, species, and programme names.
+        # Apply the same fail-closed Drive permission check as normal search results.
+        media_data = [
+            self._media_to_dict(item) for item in media_records
+            if item.is_active
+        ]
+        document_data = [
+            self._document_to_dict(item) for item in document_records
+            if item.is_active
+        ]
+        visible_media = self._filter_by_drive_access(media_data, user)
+        visible_documents = self._filter_by_drive_access(document_data, user)
+
+        for media in visible_media:
+            for value in (media.get("title"), media.get("filename"), media.get("species")):
                 if value and query in value.lower():
                     suggestions.add(value)
-        for document in document_records:
-            if not document.is_active:
-                continue
-            for value in (document.title, document.category):
+        for document in visible_documents:
+            for value in (document.get("title"), document.get("category")):
                 if value and query in value.lower():
                     suggestions.add(value)
         return sorted(suggestions)[:10]
