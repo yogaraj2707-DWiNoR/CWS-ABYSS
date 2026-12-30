@@ -1,9 +1,9 @@
 """
 CWS Media & Information Hub
-File: dashboard.py
+Dashboard API routes.
 
-Dashboard API routes. Recent media is filtered against the signed-in
-user's current Google Drive permissions before it is returned.
+Dashboard media and document records are filtered against the signed-in
+user's current Google Drive permissions before they are returned.
 """
 
 from fastapi import APIRouter, Depends, Query
@@ -16,16 +16,27 @@ from app.integrations.google_drive.permissions import GoogleDrivePermissionServi
 router = APIRouter(prefix="/dashboard", tags=["Dashboard"])
 
 
-def _visible_media(records, user):
-    """Fail closed when the user's Drive identity or permission check is unavailable."""
-    if not getattr(user, "google_email", None):
+def _visible_records(records, user):
+    """Fail closed if the user identity, Drive ID, or permission check is unavailable."""
+    if not records or not getattr(user, "google_email", None):
         return []
-    checker = GoogleDrivePermissionService()
+
+    try:
+        checker = GoogleDrivePermissionService()
+    except Exception:
+        return []
+
     visible = []
     for record in records:
         drive_id = getattr(record, "google_drive_file_id", None)
-        if drive_id and checker.has_file_access(user, drive_id):
-            visible.append(record)
+        if not drive_id:
+            continue
+        try:
+            if checker.has_file_access(user, drive_id):
+                visible.append(record)
+        except Exception:
+            # A permission lookup failure must never expose cached metadata.
+            continue
     return visible
 
 
@@ -36,7 +47,12 @@ def get_dashboard(
 ):
     service = DashboardService(db)
     data = service.get_dashboard_data(user=current_user)
-    data["recent_media"] = _visible_media(data.get("recent_media", []), current_user)
+    data["recent_media"] = _visible_records(
+        data.get("recent_media", []), current_user
+    )
+    data["recent_documents"] = _visible_records(
+        data.get("recent_documents", []), current_user
+    )
     return data
 
 
@@ -57,7 +73,7 @@ def get_recent_media(
 ):
     service = DashboardService(db)
     records = service.get_recent_media(user=current_user, limit=limit)
-    return _visible_media(records, current_user)
+    return _visible_records(records, current_user)
 
 
 @router.get("/information-highlights")
@@ -67,4 +83,5 @@ def get_information_highlights(
     db: Session = Depends(get_db),
 ):
     service = DashboardService(db)
-    return service.get_information_highlights(user=current_user, limit=limit)
+    records = service.get_information_highlights(user=current_user, limit=limit)
+    return _visible_records(records, current_user)
