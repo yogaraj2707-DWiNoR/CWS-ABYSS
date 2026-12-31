@@ -3,10 +3,19 @@ __pycache__/
 *.py[cod]
 *.pyd
 
-# Virtual environments
+# Python virtual environments and generated files
+__pycache__/
+*.py[cod]
+*.pyd
 venv/
 .venv/
 env/
+
+# Node / React / Vite
+node_modules/
+dist/
+.vite/
+coverage/
 
 # Environment variables and secrets
 .env
