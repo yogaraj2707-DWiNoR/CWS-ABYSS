@@ -2,11 +2,6 @@
 __pycache__/
 *.py[cod]
 *.pyd
-
-# Python virtual environments and generated files
-__pycache__/
-*.py[cod]
-*.pyd
 venv/
 .venv/
 env/
@@ -34,5 +29,5 @@ logs/
 *.db
 *.sqlite3
 
-# Backup
+# Backups
 backend_git_backup/
