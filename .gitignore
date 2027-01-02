@@ -2,11 +2,15 @@
 __pycache__/
 *.py[cod]
 *.pyd
-
-# Virtual environments
 venv/
 .venv/
 env/
+
+# Node / React / Vite
+node_modules/
+dist/
+.vite/
+coverage/
 
 # Environment variables and secrets
 .env
@@ -25,5 +29,5 @@ logs/
 *.db
 *.sqlite3
 
-# Backup
+# Backups
 backend_git_backup/

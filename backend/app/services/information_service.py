@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.repositories.document_repository import DocumentRepository
 from app.search.approved_fact_lookup import ApprovedFactLookup
+from app.integrations.google_drive.permissions import GoogleDrivePermissionService
 
 
 class InformationService:
@@ -18,6 +19,26 @@ class InformationService:
 
     def __init__(self, db: Session):
         self.repository = DocumentRepository(db)
+
+    def _filter_by_drive_access(self, documents, user):
+        """Return only records whose original Drive file is accessible to this user.
+
+        Missing Google identity, missing Drive IDs, or permission-check errors
+        fail closed. Indexed records never grant access by themselves.
+        """
+        if not documents or user is None or not getattr(user, "google_email", None):
+            return []
+        visible = []
+        try:
+            permission_service = GoogleDrivePermissionService()
+            for document in documents:
+                drive_id = getattr(document, "google_drive_file_id", None)
+                if drive_id and permission_service.has_file_access(user, drive_id):
+                    visible.append(document)
+        except Exception:
+            # A Drive outage must not expose cached document metadata.
+            return []
+        return visible
 
     # --------------------------------------------------
     # DOCUMENT DISCOVERY
@@ -34,10 +55,11 @@ class InformationService:
             limit=limit
         )
 
-        return [
+        active_documents = [
             document for document in documents
             if document.is_active
         ]
+        return self._filter_by_drive_access(active_documents, user)
 
     # --------------------------------------------------
     # DOCUMENT SEARCH
@@ -64,6 +86,7 @@ class InformationService:
             document for document in results
             if document.is_active
         ]
+        results = self._filter_by_drive_access(results, user)
 
         if category:
             results = [
@@ -95,6 +118,9 @@ class InformationService:
         )
 
         if not document or not document.is_active:
+            return None
+
+        if not self._filter_by_drive_access([document], user):
             return None
 
         return document

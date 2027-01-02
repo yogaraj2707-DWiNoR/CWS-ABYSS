@@ -1,10 +1,10 @@
-
 """
 CWS Media & Information Hub
 Main FastAPI application.
 """
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     auth,
@@ -27,30 +27,32 @@ import app.models.media
 import app.models.metadata
 import app.models.audit_log
 
-
-# Configure logging
 setup_logging()
 
-
-# Create FastAPI application
 app = FastAPI(
     title="CWS Media & Information Hub",
-    description=(
-        "Internal wildlife media and institutional "
-        "information retrieval platform."
-    ),
+    description="Internal wildlife media and institutional information retrieval platform.",
     version="1.0.0",
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
 )
 
+# Local Vite development origins. Add the exact deployed frontend origin
+# here (or move this list to environment configuration) before deployment.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+    ],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
-# Register exception handlers
 register_exception_handlers(app)
 
-
-# Register API routers
 app.include_router(auth.router, prefix="/api")
 app.include_router(media.router, prefix="/api")
 app.include_router(information.router, prefix="/api")
@@ -60,17 +62,11 @@ app.include_router(dashboard.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 
 
-# Root endpoint
 @app.get("/")
 def root():
-    return {
-        "message": "CWS Media & Information Hub API is running."
-    }
+    return {"message": "CWS Media & Information Hub API is running."}
 
 
-# Health check endpoint
 @app.get("/health")
 def health_check():
-    return {
-        "status": "healthy"
-    }
+    return {"status": "healthy"}
